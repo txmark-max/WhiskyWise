@@ -34,6 +34,16 @@ class BarcodeLookupTests(unittest.TestCase):
 
     @patch.dict(os.environ, {"EXTERNAL_BARCODE_LOOKUP": "true"})
     @patch.object(lookup, "_get_json")
+    def test_upca_matches_ean13_with_leading_zero(self, get_json):
+        get_json.side_effect = [
+            {"status": 0},
+            {"code": "OK", "items": [{"ean": "0012345678905", "title": "Sample Bourbon"}]},
+        ]
+        result = lookup.lookup_external_barcode("012345678905")
+        self.assertEqual(result["name"], "Sample Bourbon")
+
+    @patch.dict(os.environ, {"EXTERNAL_BARCODE_LOOKUP": "true"})
+    @patch.object(lookup, "_get_json")
     def test_reject_mismatched_upc(self, get_json):
         get_json.side_effect = [
             {"status": 0},
