@@ -1,9 +1,8 @@
-name: "WhiskyWise"
+name: "WhiskyWise Barcode"
 description: "Your personal spirits guide — tasting journal, collection management & wishlist"
-# NOTE: This field is managed automatically by the GitHub Actions sync-version job.
-# Do not edit it by hand — it will be overwritten on the next release.
-version: "1.6.8"
-slug: "whiskywise"
+# Custom fork version; keep separate from upstream releases.
+version: "1.6.8-lookup1"
+slug: "whiskywise_barcode"
 init: false
 arch:
   - aarch64
@@ -19,4 +18,4 @@ options:
   secret_key: "change-this-to-a-long-random-secret"
 schema:
   secret_key: str
-url: "https://github.com/prolife86/WhiskyWise"
+url: "https://github.com/txmark-max/WhiskyWise"
