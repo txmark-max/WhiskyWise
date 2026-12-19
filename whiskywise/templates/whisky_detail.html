@@ -19,6 +19,8 @@
       {% if not w.wishlist %}<span class="status-pill status-{{ w.status }}">{{ w.status }}</span>{% endif %}
       {% if not w.wishlist %}
       <div style="width:100%;margin-top:0.5rem">
+        <p>Unopened backups: {{ w.backup_count }}</p>
+        {% if w.status == 'finished' and w.backup_count > 0 %}<form method="POST" action="{{ url_for('open_backup', wid=w.id) }}"><input type="hidden" name="_csrf_token" value="{{ csrf_token() }}"><button class="btn btn-sm">Open backup</button></form>{% endif %}
         <strong>Bottle remaining: {{ w.bottle_level ~ '%' if w.bottle_level is not none else 'Unknown' }}</strong>
         {% if w.bottle_level is not none %}
         <progress max="100" value="{{ w.bottle_level }}" style="width:100%;accent-color:{{ '#c94b45' if w.bottle_level <= 15 else '#b77932' }}"></progress>
