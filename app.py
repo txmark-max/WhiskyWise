@@ -358,6 +358,7 @@ class Whisky(db.Model):
     barcode        = db.Column(db.String(100))
     bottle_size_ml = db.Column(db.Integer)
     remaining_percent = db.Column(db.Integer)
+    backup_count = db.Column(db.Integer, nullable=False, default=0)
 
     @property
     def bottle_level(self):
@@ -639,16 +640,21 @@ def _bottle_number(value, low, high):
 
 
 def _fill_bottle(w, data):
+    if 'backup_count' in data:
+        count = _bottle_number(data.get('backup_count'), 0, 100000)
+        if count is not None:
+            w.backup_count = count
     if 'bottle_size_ml' in data:
         w.bottle_size_ml = _bottle_number(data.get('bottle_size_ml'), 1, 100000)
     if 'remaining_percent' in data:
-        w.remaining_percent = _bottle_number(data.get('remaining_percent'), 0, 100)
+        level = _bottle_number(data.get('remaining_percent'), 0, 100)
+        w.remaining_percent = level
+        if level is not None:
+            w.status = 'finished' if level == 0 else 'open' if level < 100 else 'stashed'
     if w.status == 'stashed':
         w.remaining_percent = 100
     elif w.status == 'finished':
         w.remaining_percent = 0
-    elif w.remaining_percent == 0:
-        w.status = 'finished'
 
 
 def _fill_whisky(w, form):
@@ -789,6 +795,7 @@ def _whisky_to_dict(w):
         'barcode':        w.barcode,
         'bottle_size_ml': w.bottle_size_ml,
         'remaining_percent': w.bottle_level,
+        'backup_count': w.backup_count or 0,
         'status':         w.status,
         'retired':        w.retired,
         'price':          w.price,
@@ -954,6 +961,8 @@ def _init_db():
                 for column in ('bottle_size_ml', 'remaining_percent'):
                     if column not in whisky_cols:
                         cur.execute(f'ALTER TABLE "whisky" ADD COLUMN {column} INTEGER')
+                if 'backup_count' not in whisky_cols:
+                    cur.execute('ALTER TABLE whisky ADD COLUMN backup_count INTEGER NOT NULL DEFAULT 0')
                 conn.commit()
                 if 'last_tasted' not in whisky_cols:
                     cur.execute('ALTER TABLE "whisky" ADD COLUMN last_tasted DATE')
@@ -1496,6 +1505,36 @@ def update_bottle_level(wid):
         w.updated_at = datetime.now(timezone.utc)
         db.session.commit()
     return redirect(url_for('whisky_detail', wid=wid))
+
+
+@app.route('/whisky/<int:wid>/open-backup', methods=['POST'])
+@login_required
+def open_backup(wid):
+    w = Whisky.query.filter_by(id=wid, user_id=current_user.id, wishlist=False).first_or_404()
+    if w.status == 'finished' and w.backup_count > 0:
+        w.backup_count -= 1
+        w.status = 'open'
+        w.remaining_percent = 100
+        w.updated_at = datetime.now(timezone.utc)
+        db.session.commit()
+    return redirect(url_for('whisky_detail', wid=wid))
+
+
+@csrf.exempt
+@app.route('/api/v1/whisky/<int:wid>/open-backup', methods=['POST'])
+@api_login_required
+def api_open_backup(wid):
+    w = Whisky.query.filter_by(id=wid, user_id=current_user.id, wishlist=False).first()
+    if not w:
+        return jsonify({'error': 'Whisky not found'}), 404
+    if w.status != 'finished' or w.backup_count < 1:
+        return jsonify({'error': 'Finish the active bottle first and ensure a backup is available'}), 409
+    w.backup_count -= 1
+    w.status = 'open'
+    w.remaining_percent = 100
+    w.updated_at = datetime.now(timezone.utc)
+    db.session.commit()
+    return jsonify({'data': _whisky_to_dict(w)})
 
 
 @app.route('/whisky/<int:wid>/edit', methods=['GET', 'POST'])
