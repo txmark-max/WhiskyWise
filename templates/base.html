@@ -536,16 +536,9 @@ function handleBarcode(code) {
     el.dispatchEvent(new Event('change', { bubbles: true }));
   }
 
-  // Barcode field on add/edit form → check collection
-  if (scanTarget === 'barcode') {
-    fetch('/api/barcode-lookup?code=' + encodeURIComponent(code))
-      .then(r => r.json())
-      .then(d => {
-        if (d.found && confirm('Found "' + d.name + '" already in your collection. Go to it?')) {
-          window.location.href = '/whisky/' + d.id;
-        }
-      })
-      .catch(() => {});
+  // On the whisky form, look up product metadata and fill empty fields.
+  if (scanTarget === 'barcode' && typeof lookupBarcodeDetails === 'function') {
+    lookupBarcodeDetails();
   }
 
   // Collection search → look up barcode first, offer "add?" if not found
