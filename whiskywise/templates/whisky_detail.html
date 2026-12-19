@@ -17,6 +17,24 @@
     {% endif %}
     <div style="display:flex;flex-wrap:wrap;gap:0.4rem;margin-top:0.5rem;align-items:center;">
       {% if not w.wishlist %}<span class="status-pill status-{{ w.status }}">{{ w.status }}</span>{% endif %}
+      {% if not w.wishlist %}
+      <div style="width:100%;margin-top:0.5rem">
+        <strong>Bottle remaining: {{ w.bottle_level ~ '%' if w.bottle_level is not none else 'Unknown' }}</strong>
+        {% if w.bottle_level is not none %}
+        <progress max="100" value="{{ w.bottle_level }}" style="width:100%;accent-color:{{ '#c94b45' if w.bottle_level <= 15 else '#b77932' }}"></progress>
+        {% if w.bottle_size_ml %}<span>{{ (w.bottle_size_ml * w.bottle_level / 100)|round|int }} / {{ w.bottle_size_ml }} mL</span>{% endif %}
+        {% if w.status == 'open' and w.bottle_level <= 15 %}<strong style="color:#c94b45"> Low bottle</strong>{% endif %}
+        {% endif %}
+        {% if w.status == 'open' %}
+        <form method="POST" action="{{ url_for('update_bottle_level', wid=w.id) }}">
+          <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+          <label>Quick adjustment: <output id="quick-value">{{ w.bottle_level if w.bottle_level is not none else 100 }}%</output></label>
+          <input type="range" name="remaining_percent" min="0" max="100" step="5" value="{{ w.bottle_level if w.bottle_level is not none else 100 }}" oninput="document.getElementById('quick-value').value=this.value+'%'">
+          <button type="submit" class="btn btn-sm">Update level</button>
+        </form>
+        {% endif %}
+      </div>
+      {% endif %}
       {% if w.retired %}<span class="status-pill status-retired">🚫 Retired</span>{% endif %}
       {% if w.flavor_profile %}<span class="flavor-tag">{{ w.flavor_profile|capitalize }}</span>{% endif %}
       {% if w.age  %}<span style="font-family:'DM Mono',monospace;font-size:0.75rem;color:var(--ash);">{{ w.age }} yr</span>{% endif %}
