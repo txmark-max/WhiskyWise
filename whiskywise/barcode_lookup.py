@@ -64,7 +64,7 @@ def _off_product(code):
     return {
         "name": name,
         "distillery": _text(product.get("brands")),
-        "abv": _float(product.get("alcohol_100g")),
+        "abv": None,  # Food Facts alcohol_100g is not a reliable ABV field.
         "source": "open_food_facts",
         "barcode": code,
         "quantity": _text(product.get("quantity"), 80),
