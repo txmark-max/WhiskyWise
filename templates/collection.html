@@ -121,6 +121,7 @@
       </div>
       <div class="whisky-card-footer">
         <span class="status-pill status-{{ w.status }}">{{ w.status }}</span>
+        {% if w.status == 'open' %}<span style="color:{{ '#c94b45' if w.bottle_level is not none and w.bottle_level <= 15 else 'inherit' }}">{{ w.bottle_level ~ '% left' if w.bottle_level is not none else 'Level unknown' }}</span>{% endif %}
         <div style="display:flex;align-items:center;gap:0.5rem;">
           {% if w.price %}
             <span style="font-family:'DM Mono',monospace;font-size:0.8rem;color:var(--ash);">{{ currency_symbol }}{{ w.price|fmt_price(currency_code) }}</span>
