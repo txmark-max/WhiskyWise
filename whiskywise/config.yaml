@@ -1,9 +1,11 @@
 name: "WhiskyWise Barcode"
 description: "Your personal spirits guide — tasting journal, collection management & wishlist"
 # Custom fork version; keep separate from upstream releases.
-version: "1.6.8-lookup1"
+version: "1.6.8-lookup2"
 slug: "whiskywise_barcode"
 init: false
+map:
+  - share:ro
 arch:
   - aarch64
   - amd64

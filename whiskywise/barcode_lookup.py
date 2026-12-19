@@ -3,6 +3,7 @@
 Only an exact product barcode match from a configured provider is used.
 Lookup never creates or alters a user's collection entry.
 """
+import csv
 import json
 import logging
 import os
@@ -102,10 +103,42 @@ def _upcitemdb(code):
     return None
 
 
+def _spirits_catalog(code):
+    path = os.environ.get("SPIRITS_CATALOG_PATH", "/share/whiskywise/spirits_catalog.csv")
+    matches = set()
+    try:
+        with open(path, encoding="utf-8-sig", newline="") as handle:
+            for row in csv.reader(handle):
+                if len(row) != 4 or not _same_barcode(row[0], code):
+                    continue
+                name = _text(row[1])
+                try:
+                    abv = _float(float(row[2]) / 2)
+                    size = int(row[3])
+                except (ValueError, TypeError):
+                    continue
+                if name and abv and size > 0:
+                    matches.add((name, abv, size))
+    except (OSError, UnicodeError, csv.Error) as exc:
+        LOG.warning("Spirits catalog unavailable: %s", type(exc).__name__)
+        return None
+    if len(matches) != 1:
+        LOG.warning("Spirits catalog lookup %s: %s matches", code, len(matches))
+        return None
+    name, abv, size = matches.pop()
+    LOG.warning("Spirits catalog match: %s", code)
+    return {"name": name, "distillery": None, "abv": abv,
+            "source": "iowa_spirits_catalog", "barcode": code,
+            "quantity": str(size) + " mL"}
+
+
 def lookup_external_barcode(code):
     """Return provider metadata or None; never assume a fuzzy result is a match."""
     if not isinstance(code, str) or not BARCODE_PATTERN.fullmatch(code):
         return None
+    catalog = _spirits_catalog(code)
+    if catalog:
+        return catalog
     if os.environ.get("EXTERNAL_BARCODE_LOOKUP", "true").lower() not in ("1", "true", "yes", "on"):
         return None
     return _off_product(code) or _upcitemdb(code)
