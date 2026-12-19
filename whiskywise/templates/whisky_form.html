@@ -57,8 +57,13 @@
   <div class="card-header"><h3>📦 Collection Status</h3></div>
   <div class="form-grid form-grid-2">
     <div class="form-group">
+      <label>Bottle size (mL)</label>
+      <input type="number" name="bottle_size_ml" min="1" max="100000" value="{{ whisky.bottle_size_ml if whisky and whisky.bottle_size_ml else '' }}">
+      <label>Remaining (%) — blank if unknown</label>
+      <input type="number" name="remaining_percent" id="bottle-level" min="0" max="100" value="{{ whisky.bottle_level if whisky and whisky.bottle_level is not none else '' }}">
+      <input type="range" min="0" max="100" step="5" value="{{ whisky.bottle_level if whisky and whisky.bottle_level is not none else 100 }}" aria-label="Remaining percentage" oninput="document.getElementById('bottle-level').value=this.value">
       <label>Status</label>
-      <select name="status">
+      <select name="status" id="bottle-status">
         <option value="stashed" {% if not whisky or whisky.status=='stashed' %}selected{% endif %}>📦 Stashed</option>
         <option value="open"    {% if whisky and whisky.status=='open'    %}selected{% endif %}>🔓 Open</option>
         <option value="finished"{% if whisky and whisky.status=='finished'%}selected{% endif %}>🏁 Finished</option>
@@ -319,7 +324,7 @@ async function lookupBarcodeDetails() {
     }
     const product = result.product;
     let populated = [];
-    for (const [key, value] of [['name', product.name], ['distillery', product.distillery], ['abv', product.abv]]) {
+    for (const [key, value] of [['name', product.name], ['distillery', product.distillery], ['abv', product.abv], ['bottle_size_ml', /^\d+\s*mL$/i.test(product.quantity || '') ? parseInt(product.quantity, 10) : null]]) {
       if (value === null || value === undefined || value === '') continue;
       const input = document.querySelector('#whisky-form [name="' + key + '"]');
       if (input && !input.value.trim()) {
