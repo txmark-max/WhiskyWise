@@ -356,6 +356,13 @@ class Whisky(db.Model):
     age            = db.Column(db.String(20))
     abv            = db.Column(db.Float)
     barcode        = db.Column(db.String(100))
+    bottle_size_ml = db.Column(db.Integer)
+    remaining_percent = db.Column(db.Integer)
+
+    @property
+    def bottle_level(self):
+        return 100 if self.status == 'stashed' else 0 if self.status == 'finished' else self.remaining_percent
+
     status         = db.Column(db.String(20), default='stashed')
     retired        = db.Column(db.Boolean, default=False)
     price          = db.Column(db.Float)
@@ -623,6 +630,27 @@ def _float_or_none(val):
         return None
 
 
+def _bottle_number(value, low, high):
+    try:
+        n = float(value)
+        return int(n) if low <= n <= high and n.is_integer() else None
+    except (ValueError, TypeError, OverflowError):
+        return None
+
+
+def _fill_bottle(w, data):
+    if 'bottle_size_ml' in data:
+        w.bottle_size_ml = _bottle_number(data.get('bottle_size_ml'), 1, 100000)
+    if 'remaining_percent' in data:
+        w.remaining_percent = _bottle_number(data.get('remaining_percent'), 0, 100)
+    if w.status == 'stashed':
+        w.remaining_percent = 100
+    elif w.status == 'finished':
+        w.remaining_percent = 0
+    elif w.remaining_percent == 0:
+        w.status = 'finished'
+
+
 def _fill_whisky(w, form):
     """Populate whisky fields from a form dict. Does NOT touch w.wishlist."""
     w.name           = form.get('name', '').strip()[:200]
@@ -634,6 +662,7 @@ def _fill_whisky(w, form):
     _VALID_STATUSES = {'stashed', 'open', 'finished'}
     raw_status = form.get('status', 'stashed')
     w.status         = raw_status if raw_status in _VALID_STATUSES else 'stashed'
+    _fill_bottle(w, form)
     w.retired        = form.get('retired') == 'on'
     w.price          = _float_or_none(form.get('price'))
     w.store          = form.get('store', '').strip()[:200]
@@ -758,6 +787,8 @@ def _whisky_to_dict(w):
         'age':            w.age,
         'abv':            w.abv,
         'barcode':        w.barcode,
+        'bottle_size_ml': w.bottle_size_ml,
+        'remaining_percent': w.bottle_level,
         'status':         w.status,
         'retired':        w.retired,
         'price':          w.price,
@@ -818,6 +849,7 @@ def _fill_whisky_from_json(w, data):
     if 'status' in data:
         raw_status = str(data['status'])
         w.status = raw_status if raw_status in _VALID_STATUSES else 'stashed'
+    _fill_bottle(w, data)
     if 'retired'        in data: w.retired         = bool(data['retired'])
     if 'price'          in data: w.price           = _float_or_none(data['price'])
     if 'store'          in data: w.store           = _str_or_none(data['store'],       200)
@@ -919,6 +951,10 @@ def _init_db():
             # Migrate whisky table — add last_tasted if missing
             try:
                 whisky_cols = [row[1] for row in cur.execute('PRAGMA table_info("whisky")').fetchall()]
+                for column in ('bottle_size_ml', 'remaining_percent'):
+                    if column not in whisky_cols:
+                        cur.execute(f'ALTER TABLE "whisky" ADD COLUMN {column} INTEGER')
+                conn.commit()
                 if 'last_tasted' not in whisky_cols:
                     cur.execute('ALTER TABLE "whisky" ADD COLUMN last_tasted DATE')
                     conn.commit()
@@ -1449,6 +1485,17 @@ def new_whisky():
 def whisky_detail(wid):
     w = Whisky.query.filter_by(id=wid, user_id=current_user.id).first_or_404()
     return render_template('whisky_detail.html', w=w)
+
+
+@app.route('/whisky/<int:wid>/level', methods=['POST'])
+@login_required
+def update_bottle_level(wid):
+    w = Whisky.query.filter_by(id=wid, user_id=current_user.id, wishlist=False).first_or_404()
+    if w.status == 'open':
+        _fill_bottle(w, request.form)
+        w.updated_at = datetime.now(timezone.utc)
+        db.session.commit()
+    return redirect(url_for('whisky_detail', wid=wid))
 
 
 @app.route('/whisky/<int:wid>/edit', methods=['GET', 'POST'])
