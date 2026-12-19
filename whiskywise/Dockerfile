@@ -17,7 +17,7 @@ COPY requirements.txt .
 RUN pip3 install --no-cache-dir --break-system-packages -r requirements.txt
 
 # Copy application source (synced into this folder by CI)
-COPY app.py .
+COPY app.py barcode_lookup.py .
 COPY templates/ templates/
 
 # config.yaml is the single source of truth for the add-on version.
