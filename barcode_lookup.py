@@ -48,15 +48,21 @@ def _float(value):
         return None
 
 
+def _same_barcode(a, b):
+    """UPC-A may be represented by a provider as EAN-13 with a leading zero."""
+    a, b = str(a), str(b)
+    return bool(BARCODE_PATTERN.fullmatch(a) and BARCODE_PATTERN.fullmatch(b) and a.zfill(14) == b.zfill(14))
+
+
 def _off_product(code):
-    url = "https://world.openfoodfacts.org/api/v2/product/" + quote(code, safe="") + ".json?fields=code,product_name,product_name_en,brands,quantity,alcohol_100g"
+    url = "https://world.openfoodfacts.org/api/v2/product/" + quote(code, safe="") + ".json?fields=code,product_name,product_name_en,brands,quantity"
     payload = _get_json(url)
     if not isinstance(payload, dict) or payload.get("status") != 1:
         return None
     product = payload.get("product")
     if not isinstance(product, dict):
         return None
-    if str(product.get("code", "")) != code:
+    if not _same_barcode(product.get("code", ""), code):
         return None
     name = _text(product.get("product_name_en")) or _text(product.get("product_name"))
     if not name:
@@ -81,7 +87,7 @@ def _upcitemdb(code):
     if not isinstance(items, list):
         return None
     for item in items:
-        if not isinstance(item, dict) or str(item.get("ean", "")) != code:
+        if not isinstance(item, dict) or not _same_barcode(item.get("ean", ""), code):
             continue
         name = _text(item.get("title"))
         if name:
