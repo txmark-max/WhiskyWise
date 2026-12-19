@@ -1566,7 +1566,16 @@ def barcode_lookup():
     if existing:
         return jsonify({'found': True, 'id': existing.id, 'name': existing.name,
                         'wishlist': existing.wishlist})
-    return jsonify({'found': False})
+    # Preserve the existing Android client contract: found=True always means
+    # an existing local record with an id; external matches are suggestions only.
+    from barcode_lookup import lookup_external_barcode, BARCODE_PATTERN
+    if not BARCODE_PATTERN.fullmatch(code):
+        return jsonify({'found': False})
+    product = lookup_external_barcode(code)
+    if product:
+        return jsonify({'found': False, 'external_found': True,
+                        'source': product['source'], 'product': product})
+    return jsonify({'found': False, 'external_found': False})
 
 
 @app.route('/api/photo/<path:filename>')

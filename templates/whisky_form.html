@@ -45,7 +45,9 @@
                value="{{ whisky.barcode if whisky else prefill_barcode|default('') }}"
                placeholder="Scan or enter barcode" style="flex:1;">
         <button type="button" class="btn btn-secondary btn-sm" onclick="openScanModal('barcode')">📷 Scan</button>
+        <button type="button" class="btn btn-secondary btn-sm" onclick="lookupBarcodeDetails()">Find</button>
       </div>
+      <div id="external-lookup-status" role="status" aria-live="polite" style="font-size:0.8rem;margin-top:0.4rem;"></div>
     </div>
   </div>
 </div>
@@ -290,6 +292,53 @@
 
 {% block extra_js %}
 <script>
+// External matches are suggestions only. Never overwrite existing non-empty fields.
+async function lookupBarcodeDetails() {
+  const field = document.getElementById('barcode');
+  const status = document.getElementById('external-lookup-status');
+  const code = field.value.trim();
+  if (!/^[0-9]{8,14}$/.test(code)) {
+    status.textContent = 'Enter an 8–14 digit product barcode.';
+    return;
+  }
+  status.textContent = 'Checking your collection and online product databases…';
+  try {
+    const response = await fetch('/api/barcode-lookup?code=' + encodeURIComponent(code));
+    if (!response.ok) throw new Error('Lookup unavailable');
+    const result = await response.json();
+    if (result.found) {
+      status.textContent = 'Already in your collection: ' + result.name;
+      if (confirm('This barcode belongs to "' + result.name + '" in your collection. View it?')) {
+        window.location.href = '/whisky/' + result.id;
+      }
+      return;
+    }
+    if (!result.external_found || !result.product) {
+      status.textContent = 'No product found online. You can enter its details manually.';
+      return;
+    }
+    const product = result.product;
+    let populated = [];
+    for (const [key, value] of [['name', product.name], ['distillery', product.distillery], ['abv', product.abv]]) {
+      if (value === null || value === undefined || value === '') continue;
+      const input = document.querySelector('#whisky-form [name="' + key + '"]');
+      if (input && !input.value.trim()) {
+        input.value = key === 'abv' ? String(value).replace('.', _DEC_SEP) : String(value);
+        populated.push(key);
+      }
+    }
+    status.textContent = 'Found via ' + (product.source === 'upcitemdb' ? 'UPCitemdb' : 'Open Food Facts') + '. ' +
+       (populated.length ? 'Filled ' + populated.join(', ') + '. ' : 'Existing fields preserved. ') +
+       'Check the product details before saving.';
+  } catch (error) {
+    status.textContent = 'Online lookup unavailable. You can still save manually.';
+  }
+}
+// The collection scanner opens this form with ?barcode=... when a UPC is new.
+{% if not whisky %}
+if (document.getElementById('barcode').value.trim()) lookupBarcodeDetails();
+{% endif %}
+
 // ── Score controls ────────────────────────────────────────────────────────────
 const scoreHidden  = document.getElementById('score-value');
 const scoreDisplay = document.getElementById('score-display');
