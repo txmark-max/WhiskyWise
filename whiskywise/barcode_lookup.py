@@ -1,0 +1,105 @@
+"""Optional external UPC/EAN metadata lookup for WhiskyWise.
+
+Only an exact product barcode match from a configured provider is used.
+Lookup never creates or alters a user's collection entry.
+"""
+import json
+import logging
+import os
+import re
+from urllib.error import HTTPError, URLError
+from urllib.parse import quote
+from urllib.request import Request, urlopen
+
+LOG = logging.getLogger(__name__)
+BARCODE_PATTERN = re.compile(r"^[0-9]{8,14}$")
+USER_AGENT = "WhiskyWise-BarcodeLookup/1.0 (self-hosted inventory)"
+TIMEOUT = 3
+
+
+def _get_json(url, headers=None):
+    request = Request(url, headers={"User-Agent": USER_AGENT, "Accept": "application/json", **(headers or {})})
+    try:
+        with urlopen(request, timeout=TIMEOUT) as response:
+            if response.status != 200:
+                return None
+            # Limit untrusted responses to 256 KB.
+            raw = response.read(262145)
+            if len(raw) > 262144:
+                return None
+            return json.loads(raw)
+    except (HTTPError, URLError, TimeoutError, OSError, ValueError) as exc:
+        LOG.info("External barcode provider unavailable: %s", type(exc).__name__)
+        return None
+
+
+def _text(value, max_length=200):
+    if not isinstance(value, str):
+        return None
+    value = " ".join(value.split())
+    return value[:max_length] if value else None
+
+
+def _float(value):
+    try:
+        number = float(value)
+        return round(number, 2) if 0 < number <= 100 else None
+    except (TypeError, ValueError, OverflowError):
+        return None
+
+
+def _off_product(code):
+    url = "https://world.openfoodfacts.org/api/v2/product/" + quote(code, safe="") + ".json?fields=code,product_name,product_name_en,brands,quantity,alcohol_100g"
+    payload = _get_json(url)
+    if not isinstance(payload, dict) or payload.get("status") != 1:
+        return None
+    product = payload.get("product")
+    if not isinstance(product, dict):
+        return None
+    if str(product.get("code", "")) != code:
+        return None
+    name = _text(product.get("product_name_en")) or _text(product.get("product_name"))
+    if not name:
+        return None
+    return {
+        "name": name,
+        "distillery": _text(product.get("brands")),
+        "abv": _float(product.get("alcohol_100g")),
+        "source": "open_food_facts",
+        "barcode": code,
+        "quantity": _text(product.get("quantity"), 80),
+    }
+
+
+def _upcitemdb(code):
+    # UPCitemdb trial API requires no key, but is rate-limited.
+    url = "https://api.upcitemdb.com/prod/trial/lookup?upc=" + quote(code, safe="")
+    payload = _get_json(url)
+    if not isinstance(payload, dict) or payload.get("code") != "OK":
+        return None
+    items = payload.get("items")
+    if not isinstance(items, list):
+        return None
+    for item in items:
+        if not isinstance(item, dict) or str(item.get("ean", "")) != code:
+            continue
+        name = _text(item.get("title"))
+        if name:
+            return {
+                "name": name,
+                "distillery": _text(item.get("brand")),
+                "abv": None,
+                "source": "upcitemdb",
+                "barcode": code,
+                "quantity": _text(item.get("size"), 80),
+            }
+    return None
+
+
+def lookup_external_barcode(code):
+    """Return provider metadata or None; never assume a fuzzy result is a match."""
+    if not isinstance(code, str) or not BARCODE_PATTERN.fullmatch(code):
+        return None
+    if os.environ.get("EXTERNAL_BARCODE_LOOKUP", "true").lower() not in ("1", "true", "yes", "on"):
+        return None
+    return _off_product(code) or _upcitemdb(code)
